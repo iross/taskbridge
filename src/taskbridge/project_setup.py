@@ -63,10 +63,11 @@ def find_project(name_or_id: str, projects: list[TodoistProject]) -> TodoistProj
 
 
 def existing_folder(project: TodoistProject, projects: list[TodoistProject]) -> str | None:
-    """The project's folder under '10 Projects': '<name>', else '<parent>/<name>', if present."""
+    """The project's folder under '10 Projects': its own, else '<parent>/<name>', if present."""
     root = Path(config_manager.get_obsidian_vault_path()) / "10 Projects"
     parents = [p.name for p in projects if p.id == project.parent_id]
-    for folder in [project.name, *(f"{parent}/{project.name}" for parent in parents)]:
+    for name in [project.name, *(f"{parent}/{project.name}" for parent in parents)]:
+        folder = config_manager.project_folder(name)
         if (root / folder).is_dir():
             return folder
     return None
@@ -136,7 +137,8 @@ def plan_setup(
     projects = api.get_projects()
     project = find_project(name_or_id, projects)
     known_folder, known_client = resolve_project_info(project.id, api)
-    if project.id not in config_manager.get_todoist_project_mappings():
+    is_evergreen = config_manager.project_folder(project.name) != project.name
+    if project.id not in config_manager.get_todoist_project_mappings() and not is_evergreen:
         known_folder = existing_folder(project, projects) or known_folder
     folder = known_folder if folder is None else folder
     client = known_client if client is None else client
@@ -150,13 +152,14 @@ def plan_setup(
     vault = Path(config_manager.get_obsidian_vault_path())
     template = vault / PROJECT_TEMPLATE
     template_text = template.read_text() if template.exists() else _FALLBACK_TEMPLATE
-    title = folder_path.name
+    vault_folder = config_manager.project_folder(folder)
+    title = PurePosixPath(vault_folder).name
     tasks = api.get_tasks(project_id=project.id) if include_tasks else []
     return SetupPlan(
         project=project,
         folder=folder,
         client=client,
-        overview_path=vault / "10 Projects" / folder / f"{title}.md",
+        overview_path=vault / "10 Projects" / vault_folder / f"{title}.md",
         overview_text=render_overview(template_text, title, client, datetime.now()),
         tasks=[t for t in tasks if not db.get_todoist_note_by_task_id(t.id)],
     )

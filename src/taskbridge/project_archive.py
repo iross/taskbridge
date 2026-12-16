@@ -3,15 +3,13 @@
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
+from .config import EVERGREEN, EVERGREEN_DIR
 from .config import config as config_manager
 from .project_setup import existing_folder
 from .todoist_api import TodoistAPI, TodoistProject
 
 ATTACHMENTS_DIR = "static"
 """Name of the per-project attachment folders, which are not projects themselves."""
-
-EVERGREEN = "🌲"
-"""Marks projects and folders that are never archived."""
 
 PROTECTED_RULE = (
     f"Top-level Todoist projects and anything named with {EVERGREEN} are never archived."
@@ -68,8 +66,10 @@ def obsidian_folders() -> list[str]:
 
 def _project_folder(project: TodoistProject, projects: list[TodoistProject]) -> str | None:
     mapping = config_manager.get_todoist_project_mappings().get(project.id)
-    if mapping and (_projects_root() / mapping["folder"]).is_dir():
-        return mapping["folder"]
+    if mapping:
+        folder = config_manager.project_folder(mapping["folder"])
+        if (_projects_root() / folder).is_dir():
+            return folder
     return existing_folder(project, projects)
 
 
@@ -95,7 +95,8 @@ def find_candidates(projects: list[TodoistProject], source: str = "all") -> list
 
     Top-level Todoist projects and their folders are left out, and so is anything with 🌲
     in its own name or in something inside it that would be archived along with it. Things
-    nested under a 🌲 project can be archived. Empty folders already in '40 Archive' are skipped.
+    nested under a 🌲 project can be archived, but the folders directly in '11 🌲' are those
+    projects themselves. Empty folders already in '40 Archive' are skipped.
 
     Args:
         projects: The active Todoist projects, needed for every source to know what is top level.
@@ -138,7 +139,8 @@ def _is_protected(
     if candidate.project:
         names.append(candidate.project.name)
     if candidate.folder:
-        if candidate.folder in top_level:
+        path = PurePosixPath(candidate.folder)
+        if candidate.folder in top_level or path.parent.name == EVERGREEN_DIR:
             return True
         names.append(PurePosixPath(candidate.folder).name)
         inside = f"{candidate.folder}/"

@@ -121,7 +121,7 @@ class TestProtected:
             project("inner", "🌲 Inner", "group"),
             project("slash", "🌲 CI/CD", "chtc"),
         ]
-        for folder in ("🌲 GPUs", "11 🌲/Notes", "Mixed/🌲 Keep"):
+        for folder in ("11 🌲/GPUs", "11 🌲/Notes", "11 🌲/Notes/Sub", "Mixed/🌲 Keep"):
             (env.root / folder).mkdir(parents=True)
             (env.root / folder / "n.md").write_text("n")
 
@@ -133,9 +133,9 @@ class TestProtected:
         assert (
             listed
             == {
-                "all": todoist | {"Old", "11 🌲/Notes"},
+                "all": todoist | {"Old", "11 🌲/Notes/Sub"},
                 "todoist": todoist,
-                "obsidian": {"Old", "PATh", "PATh/Sage", "11 🌲/Notes"},
+                "obsidian": {"Old", "PATh", "PATh/Sage", "11 🌲/Notes/Sub"},
             }[source]
         )
 
@@ -149,6 +149,8 @@ class TestProtected:
             ("Group", "all"),
             ("slash", "todoist"),
             ("11 🌲", "obsidian"),
+            ("11 🌲/Notes", "obsidian"),
+            ("11 🌲/GPUs", "obsidian"),
             ("Mixed", "obsidian"),
         ],
     )
@@ -159,10 +161,10 @@ class TestProtected:
         assert_nothing_changed(env, api)
 
     def test_nested_under_evergreen_can_be_archived(self, env, api):
-        assert run("RockAtt", "11 🌲/Notes", "-y").exit_code == 0
+        assert run("RockAtt", "11 🌲/Notes/Sub", "-y").exit_code == 0
         assert archived_ids(api) == ["rock"]
-        assert (env.archive / "11 🌲" / "Notes" / "n.md").exists()
-        assert (env.root / "11 🌲").is_dir()
+        assert (env.archive / "11 🌲" / "Notes" / "Sub" / "n.md").exists()
+        assert (env.root / "11 🌲" / "Notes" / "n.md").exists()
 
     def test_project_mapped_to_a_top_level_folder(self, env, api):
         env.cfg.set_todoist_project_mapping("solo", "", "FabAID")

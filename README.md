@@ -56,6 +56,12 @@ Of the template's Templater code, only `tp.file.title` and
 
 (`project create` is for new projects: it always creates one in Todoist.)
 
+## 🌲 projects
+
+Ongoing projects are named `🌲 X` in Todoist. Their notes live in `10 Projects/11 🌲/X/`, without the
+emoji, and link to `[[X]]`. Every command that creates or opens notes follows this; time tracking
+still uses the project name.
+
 ## Archiving projects
 
 ```bash
@@ -67,7 +73,8 @@ taskbridge project archive --dry-run                # preview
 
 Top-level Todoist projects (those without a parent) and their folders are never archived, and
 neither is anything with 🌲 in its own name or in a sub-project or folder inside it. They are not
-listed and can't be named either. Projects nested under a 🌲 one can be archived. Todoist is read even with `--source obsidian`, to know what is top level.
+listed and can't be named either. Projects nested under a 🌲 one can be archived,
+but the folders directly in `11 🌲/` are the 🌲 projects themselves. Todoist is read even with `--source obsidian`, to know what is top level.
 
 The picker lists every other Todoist project with its Obsidian folder, then folders with no active Todoist
 project, labelled `todoist+obsidian`, `todoist` or `obsidian`. Archiving covers every place a

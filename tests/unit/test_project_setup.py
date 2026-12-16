@@ -166,6 +166,26 @@ class TestProjectSetupCommand:
         assert meta(folder / "Docs 2.md")["project"] == "[[Docs 2]]"
         assert meta(folder / "Write docs.md")["client"] == "PATh"
 
+    def test_evergreen_project_lives_in_the_evergreen_folder(self, env, api):
+        api.get_projects.return_value.append(project("ev", "🌲 GPUs", "root"))
+        api.get_project.side_effect = {p.id: p for p in api.get_projects.return_value}.get
+        gpu_task = task("t9", "Drain", "ev")
+        api.get_tasks.side_effect = lambda project_id: [gpu_task]
+        api.get_task.side_effect = {"t9": gpu_task}.get
+        (env.projects / "11 🌲" / "GPUs").mkdir(parents=True)
+
+        result = run("🌲 GPUs", "-y")
+
+        assert result.exit_code == 0, result.output
+        folder = env.projects / "11 🌲" / "GPUs"
+        assert {p.name for p in folder.iterdir()} == {"GPUs.md", "Drain.md"}
+        assert meta(folder / "GPUs.md")["project"] == "[[GPUs]]"
+        assert meta(folder / "Drain.md")["project"] == "[[GPUs]]"
+        assert not (env.projects / "🌲 GPUs").exists()
+        mapping = env.cfg.get_todoist_project_mappings()["ev"]
+        assert main.build_bartib_project(mapping["folder"], mapping["client"]) == "CHTC::GPUs"
+        assert "11%20%F0%9F%8C%B2/GPUs/Drain.md" in api.create_comment.call_args.args[1]
+
     def test_saved_mapping_fills_in_what_is_not_overridden(self, env):
         env.cfg.set_todoist_project_mapping("p1", "Old", "Saved")
 

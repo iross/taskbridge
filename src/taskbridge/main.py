@@ -1157,7 +1157,7 @@ def project_create(
 
         # Open project in Obsidian
         vault_name = config_manager.get_obsidian_vault_name()
-        encoded_project = urllib.parse.quote(name)
+        encoded_project = urllib.parse.quote(config_manager.project_folder(name))
         obsidian_url = (
             f"obsidian://open?vault={vault_name}&file=10%20Projects%2F{encoded_project}%2F"
         )
@@ -1189,7 +1189,7 @@ def _show_setup_plan(plan: SetupPlan) -> None:
     typer.echo(f"📝 Todoist project: {plan.project.name} (ID: {plan.project.id})")
     typer.echo(f"👤 Client: {plan.client or '(none)'}")
     state = "exists" if plan.overview_path.parent.exists() else "new"
-    typer.echo(f"📁 Folder: 10 Projects/{plan.folder} ({state})")
+    typer.echo(f"📁 Folder: 10 Projects/{config_manager.project_folder(plan.folder)} ({state})")
     state = "exists, left as is" if plan.overview_path.exists() else "new"
     typer.echo(f"📄 Overview note: {plan.overview_path.name} ({state})")
     typer.echo(f"🗒️  Task notes to create and link: {len(plan.tasks)}")
@@ -1231,7 +1231,8 @@ def _apply_setup_and_report(plan: SetupPlan, api: TodoistAPI) -> bool:
     except OSError as e:
         typer.echo(f"❌ {plan.project.name}: {e}", err=True)
         return False
-    typer.echo(f"\n✅ {plan.project.name} is set up in 10 Projects/{plan.folder}")
+    folder = config_manager.project_folder(plan.folder)
+    typer.echo(f"\n✅ {plan.project.name} is set up in 10 Projects/{folder}")
     typer.echo(f"   Task notes linked: {len(plan.tasks) - len(failures)}")
     for task, error in failures:
         typer.echo(f"❌ No note for '{task.content}': {error}", err=True)
@@ -1758,6 +1759,12 @@ def sync_projects(
                         "todoist": False,
                         "obsidian": True,
                     }
+
+        if has_obsidian:
+            projects_dir = Path(config_manager.get_obsidian_vault_path()) / "10 Projects"
+            for name, sources in all_projects.items():
+                if (projects_dir / config_manager.project_folder(name)).is_dir():
+                    sources["obsidian"] = True
 
         # Find projects that need syncing
         projects_to_sync = []
