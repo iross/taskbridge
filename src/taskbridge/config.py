@@ -28,6 +28,12 @@ class TemplateKind:
 TASK_TEMPLATE = "templates/task.md"
 """Vault-relative Obsidian template whose frontmatter seeds new task notes."""
 
+EVERGREEN = "🌲"
+"""Prefix of ongoing projects, which never finish."""
+
+EVERGREEN_DIR = "11 🌲"
+"""Folder in '10 Projects' holding the evergreen projects, named there without the prefix."""
+
 TEMPLATE_KINDS = {
     "meeting": TemplateKind(
         config_key="meetings",
@@ -412,7 +418,7 @@ class Config:
             raise ValueError(f"'{project_name}' is not a directory")
 
         # Create archive directory if it doesn't exist
-        archive_dir.mkdir(parents=True, exist_ok=True)
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Check if destination already exists
         if dest_path.exists():
@@ -425,6 +431,13 @@ class Config:
 
         return True
 
+    def project_folder(self, project_name: str) -> str:
+        """A project's folder relative to '10 Projects': '🌲 X' lives in '11 🌲/X'."""
+        bare_name = project_name.removeprefix(EVERGREEN).strip()
+        if project_name.startswith(EVERGREEN) and bare_name:
+            return f"{EVERGREEN_DIR}/{bare_name}"
+        return project_name
+
     def create_project_directory(self, project_name: str) -> Path:
         """Create a project directory in the Obsidian vault."""
         vault_path = self.get_obsidian_vault_path()
@@ -432,7 +445,7 @@ class Config:
             raise ValueError("Obsidian vault path not configured")
 
         projects_dir = Path(vault_path) / "10 Projects"
-        project_dir = projects_dir / project_name
+        project_dir = projects_dir / self.project_folder(project_name)
 
         # Create directories if they don't exist
         project_dir.mkdir(parents=True, exist_ok=True)
@@ -445,7 +458,8 @@ class Config:
         if not vault_path:
             raise ValueError("Obsidian vault path not configured")
         safe_title = "".join(c for c in task_title if c.isalnum() or c in (" ", "-", "_")).rstrip()
-        return Path(vault_path) / "10 Projects" / project_name / f"{safe_title}.md"
+        folder = self.project_folder(project_name)
+        return Path(vault_path) / "10 Projects" / folder / f"{safe_title}.md"
 
     def create_task_note(
         self,
@@ -471,7 +485,7 @@ class Config:
 
         lines = self._task_template_frontmatter()
         computed = {
-            "project": f"[[{project_name.split('/')[-1]}]]",
+            "project": f"[[{self.project_folder(project_name).split('/')[-1]}]]",
             "status": status,
             "client": client,
             "due": "",
@@ -496,7 +510,8 @@ class Config:
 
     def generate_obsidian_url(self, project_name: str, file_name: str) -> str:
         """Generate Obsidian URL for opening a specific file."""
-        return self.generate_obsidian_file_url(f"10 Projects/{project_name}/{file_name}")
+        folder = self.project_folder(project_name)
+        return self.generate_obsidian_file_url(f"10 Projects/{folder}/{file_name}")
 
     def generate_obsidian_file_url(self, vault_relative_path: str) -> str:
         """Generate Obsidian URL for a file given a path relative to the vault root."""

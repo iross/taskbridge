@@ -23,6 +23,68 @@ taskbridge config gcal       # sets up Google Calendar OAuth2 credentials
 
 Config is stored at `~/.taskbridge/config.yaml`.
 
+## Setting up a Todoist project in Obsidian
+
+`project setup` creates the Obsidian side of a project that already exists in Todoist:
+
+```bash
+taskbridge project setup                          # pick one or more not mapped yet
+taskbridge project setup "My Project" --dry-run   # preview
+taskbridge project setup "My Project"             # preview, then confirm (-y skips the question)
+taskbridge project setup "My Project" --client CHTC --folder "PATh/My Project"
+taskbridge project setup "My Project" --no-tasks  # folder, overview and mapping only
+```
+
+It creates `10 Projects/<folder>/`, an overview note named after the folder from the vault's
+`templates/projects.md`, and a note for every open task that has none, with a comment on the
+Todoist task linking to it. Existing notes are left alone, so it is safe to re-run. Time tracking
+is not started.
+
+Without a project name it opens an fzf picker of the Todoist projects that have no saved mapping
+(inboxes excluded). Projects with no folder in `10 Projects/` come first; 📁 marks ones that
+already have a folder, e.g. made by hand or by `task note`. Mark several with `x` to set them up
+together after one preview and confirmation; `--client` then applies to all of them, and `--folder`
+is refused.
+
+The client and folder are saved as the project's mapping. Without `--client` / `--folder` they come
+from the existing mapping, else the top-level parent project and the project name. A folder already
+at `10 Projects/<parent project>/<project>/` is used instead of making a second one. If several
+projects share a name, pass the project ID.
+
+Of the template's Templater code, only `tp.file.title` and
+`tp.date.now("YYYY-MM-DD HH:mm:ss")` are supported; anything else stops with an error.
+
+(`project create` is for new projects: it always creates one in Todoist.)
+
+## 🌲 projects
+
+Ongoing projects are named `🌲 X` in Todoist. Their notes live in `10 Projects/11 🌲/X/`, without the
+emoji, and link to `[[X]]`. Every command that creates or opens notes follows this; time tracking
+still uses the project name.
+
+## Archiving projects
+
+```bash
+taskbridge project archive                          # pick any number of projects (x marks)
+taskbridge project archive "ML RCF Hire" PATh/Sage  # or name them
+taskbridge project archive --source obsidian        # only move folders; or --source todoist
+taskbridge project archive --dry-run                # preview
+```
+
+Top-level Todoist projects (those without a parent) and their folders are never archived, and
+neither is anything with 🌲 in its own name or in a sub-project or folder inside it. They are not
+listed and can't be named either. Projects nested under a 🌲 one can be archived,
+but the folders directly in `11 🌲/` are the 🌲 projects themselves. Todoist is read even with `--source obsidian`, to know what is top level.
+
+The picker lists every other Todoist project with its Obsidian folder, then folders with no active Todoist
+project, labelled `todoist+obsidian`, `todoist` or `obsidian`. Archiving covers every place a
+project exists unless `--source` limits it: the Todoist project is archived and the folder moves
+from `10 Projects/` to the same path in `40 Archive/`.
+
+A preview comes first and warns when a parent has sub-projects or nested folders that would go with
+it. If `40 Archive/` already has a folder of that name, it stops before changing anything, unless the one
+in `10 Projects/` has no files: that project is already archived, so its folder is skipped.
+
 ## Unified inbox report (ADR-002 / ADR-003)
 
 Reports outstanding items across Obsidian folders and the Todoist Inbox project from one command,

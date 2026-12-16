@@ -181,3 +181,18 @@ class TestCreateTaskNote:
         path.parent.mkdir(parents=True)
         path.write_text("my notes\n")
         assert self.create(config) == "my notes\n"
+
+
+@pytest.mark.parametrize(
+    ("name", "folder"),
+    [
+        ("🌲 GPUs", "11 🌲/GPUs"),
+        ("🌲 🦨", "11 🌲/🦨"),
+        ("🌲 xDD/RockAtt", "11 🌲/xDD/RockAtt"),
+        ("11 🌲/GPUs", "11 🌲/GPUs"),
+        ("LLMs", "LLMs"),
+        ("🌲", "🌲"),
+    ],
+)
+def test_project_folder(tmp_path, name, folder):
+    assert Config(tmp_path).project_folder(name) == folder
