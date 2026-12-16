@@ -1345,7 +1345,7 @@ def _show_archive_plan(plan: list[ArchiveCandidate]) -> None:
     typer.echo()
 
 
-def _apply_archive(plan: list[ArchiveCandidate], api: TodoistAPI | None) -> None:
+def _apply_archive(plan: list[ArchiveCandidate], api: TodoistAPI) -> None:
     """Archive every project, then exit with an error if any failed."""
     failed = False
     for candidate in plan:
@@ -1375,10 +1375,10 @@ def project_archive(
     if source not in ARCHIVE_SOURCES:
         typer.echo(f"❌ --source must be one of: {', '.join(ARCHIVE_SOURCES)}", err=True)
         raise typer.Exit(1)
-    _require_configured(todoist=source != "obsidian", obsidian=source != "todoist")
+    _require_configured(obsidian=source != "todoist")
     try:
-        api = TodoistAPI() if source != "obsidian" else None
-        candidates = find_candidates(api.get_projects() if api else [], source)
+        api = TodoistAPI()
+        candidates = find_candidates(api.get_projects(), source)
         selected = (
             select_by_name(names, candidates) if names else _pick_archive_candidates(candidates)
         )

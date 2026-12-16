@@ -10,6 +10,13 @@ from .todoist_api import TodoistAPI, TodoistProject
 ATTACHMENTS_DIR = "static"
 """Name of the per-project attachment folders, which are not projects themselves."""
 
+EVERGREEN = "🌲"
+"""Marks projects and folders that are never archived."""
+
+PROTECTED_RULE = (
+    f"Top-level Todoist projects and anything named with {EVERGREEN} are never archived."
+)
+
 SOURCES = ("all", "todoist", "obsidian")
 
 
@@ -66,6 +73,14 @@ def _project_folder(project: TodoistProject, projects: list[TodoistProject]) -> 
     return existing_folder(project, projects)
 
 
+def _is_archived_leftover(folder: str) -> bool:
+    """Whether a folder holds no files and '40 Archive' already has it (e.g. re-made by a sync)."""
+    if not (_projects_root().parent / "40 Archive" / folder).is_dir():
+        return False
+    contents = (_projects_root() / folder).rglob("*")
+    return all(path.is_dir() or path.name == ".DS_Store" for path in contents)
+
+
 def _ancestors(project: TodoistProject, by_id: dict[str, TodoistProject]) -> list[TodoistProject]:
     chain: list[TodoistProject] = []
     parent = by_id.get(project.parent_id or "")
@@ -78,13 +93,14 @@ def _ancestors(project: TodoistProject, by_id: dict[str, TodoistProject]) -> lis
 def find_candidates(projects: list[TodoistProject], source: str = "all") -> list[ArchiveCandidate]:
     """Everything that can be archived: Todoist projects first, then Obsidian-only folders.
 
+    Top-level Todoist projects and their folders are left out, and so is anything with 🌲
+    in its own name or in something inside it that would be archived along with it. Things
+    nested under a 🌲 project can be archived. Empty folders already in '40 Archive' are skipped.
+
     Args:
-        projects: The active Todoist projects; ignored when source is "obsidian".
+        projects: The active Todoist projects, needed for every source to know what is top level.
         source: "all", or "todoist" / "obsidian" to leave the other side alone.
     """
-    if source == "obsidian":
-        return [ArchiveCandidate(label=f, folder=f) for f in obsidian_folders()]
-
     by_id = {p.id: p for p in projects}
     candidates = []
     for project in projects:
@@ -95,16 +111,39 @@ def find_candidates(projects: list[TodoistProject], source: str = "all") -> list
             ArchiveCandidate(
                 label="/".join(p.name for p in reversed(path)),
                 project=project,
-                folder=_project_folder(project, projects) if source == "all" else None,
+                folder=_project_folder(project, projects) if source != "todoist" else None,
                 subprojects=tuple(p.name for p in projects if project in _ancestors(p, by_id)),
             )
         )
-    if source == "all":
-        claimed = {c.folder for c in candidates}
-        candidates += [
-            ArchiveCandidate(label=f, folder=f) for f in obsidian_folders() if f not in claimed
-        ]
-    return candidates
+    folders = obsidian_folders() if source != "todoist" else []
+    top_level = {c.folder for c in candidates if c.project and not c.project.parent_id}
+    if source == "obsidian":
+        candidates = []
+    claimed = {c.folder for c in candidates}
+    candidates += [ArchiveCandidate(label=f, folder=f) for f in folders if f not in claimed]
+    allowed = [c for c in candidates if not _is_protected(c, top_level, folders)]
+    current = [
+        replace(c, folder=None) if c.folder and _is_archived_leftover(c.folder) else c
+        for c in allowed
+    ]
+    return [c for c in current if c.project or c.folder]
+
+
+def _is_protected(
+    candidate: ArchiveCandidate, top_level: set[str | None], folders: list[str]
+) -> bool:
+    if candidate.project and not candidate.project.parent_id:
+        return True
+    names = list(candidate.subprojects)
+    if candidate.project:
+        names.append(candidate.project.name)
+    if candidate.folder:
+        if candidate.folder in top_level:
+            return True
+        names.append(PurePosixPath(candidate.folder).name)
+        inside = f"{candidate.folder}/"
+        names += [f.removeprefix(inside) for f in folders if f.startswith(inside)]
+    return any(EVERGREEN in name for name in names)
 
 
 def select_by_name(names: list[str], candidates: list[ArchiveCandidate]) -> list[ArchiveCandidate]:
@@ -117,7 +156,10 @@ def select_by_name(names: list[str], candidates: list[ArchiveCandidate]) -> list
     for name in names:
         matches = [c for c in candidates if c.matches(name)]
         if not matches:
-            raise ProjectArchiveError(f"No project named '{name}'.")
+            raise ProjectArchiveError(
+                f"No project to archive named '{name}'. {PROTECTED_RULE} "
+                "Empty folders already in '40 Archive' are skipped."
+            )
         if len(matches) > 1:
             options = "\n".join(
                 f"   - {c.label} ({c.where}{f', ID: {c.project.id}' if c.project else ''})"
@@ -163,9 +205,9 @@ def plan_archive(selected: list[ArchiveCandidate]) -> list[ArchiveCandidate]:
     return [c for c in plan if c.project or c.folder]
 
 
-def archive_candidate(candidate: ArchiveCandidate, api: TodoistAPI | None) -> None:
+def archive_candidate(candidate: ArchiveCandidate, api: TodoistAPI) -> None:
     """Archive one project, folder first so a failed move leaves Todoist untouched."""
     if candidate.folder:
         config_manager.archive_obsidian_project(candidate.folder)
-    if candidate.project and api:
+    if candidate.project:
         api.archive_project(candidate.project.id)

@@ -65,13 +65,18 @@ taskbridge project archive --source obsidian        # only move folders; or --so
 taskbridge project archive --dry-run                # preview
 ```
 
-The picker lists every Todoist project with its Obsidian folder, then folders with no active Todoist
+Top-level Todoist projects (those without a parent) and their folders are never archived, and
+neither is anything with 🌲 in its own name or in a sub-project or folder inside it. They are not
+listed and can't be named either. Projects nested under a 🌲 one can be archived. Todoist is read even with `--source obsidian`, to know what is top level.
+
+The picker lists every other Todoist project with its Obsidian folder, then folders with no active Todoist
 project, labelled `todoist+obsidian`, `todoist` or `obsidian`. Archiving covers every place a
 project exists unless `--source` limits it: the Todoist project is archived and the folder moves
 from `10 Projects/` to the same path in `40 Archive/`.
 
 A preview comes first and warns when a parent has sub-projects or nested folders that would go with
-it. If `40 Archive/` already has a folder of that name, it stops before changing anything.
+it. If `40 Archive/` already has a folder of that name, it stops before changing anything, unless the one
+in `10 Projects/` has no files: that project is already archived, so its folder is skipped.
 
 ## Unified inbox report (ADR-002 / ADR-003)
 
