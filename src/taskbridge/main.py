@@ -18,6 +18,16 @@ from .cleanup import cluster_similar_names
 from .config import TEMPLATE_KINDS
 from .config import config as config_manager
 from .database import TaskTimeTracking, TodoistNoteMapping, db, is_real_todoist_task_id
+from .project_archive import SOURCES as ARCHIVE_SOURCES
+from .project_archive import (
+    ArchiveCandidate,
+    ProjectArchiveError,
+    archive_candidate,
+    find_candidates,
+    obsidian_folders,
+    plan_archive,
+    select_by_name,
+)
 from .project_setup import (
     ProjectSetupError,
     SetupPlan,
@@ -1295,74 +1305,97 @@ def project_setup(
         _apply_setups(plans, api)
 
 
+def _archive_rows(candidates: list[ArchiveCandidate]) -> list[str]:
+    return [
+        f"{c.where:<16} {c.label}" + (f"  → {c.folder}" if c.folder and c.folder != c.label else "")
+        for c in candidates
+    ]
+
+
+def _pick_archive_candidates(candidates: list[ArchiveCandidate]) -> list[ArchiveCandidate]:
+    if not candidates:
+        typer.echo("No projects to archive")
+        return []
+    picked = _pick_indexed(
+        _archive_rows(candidates),
+        prompt="Archive projects: ",
+        header="Where each project exists · project · → Obsidian folder",
+        multi=True,
+    )
+    if picked is None:
+        typer.echo("Cancelled")
+        return []
+    return [candidates[i] for i in picked]
+
+
+def _show_archive_plan(plan: list[ArchiveCandidate]) -> None:
+    archiving = {c.project.name for c in plan if c.project}
+    for candidate in plan:
+        typer.echo(f"📦 {candidate.label}")
+        if candidate.project:
+            typer.echo("   Todoist: archive project")
+            others = [name for name in candidate.subprojects if name not in archiving]
+            if others:
+                typer.echo(f"   ⚠️  Todoist may also archive sub-projects: {', '.join(others)}")
+        if candidate.folder:
+            typer.echo(f"   Obsidian: 10 Projects/{candidate.folder} → 40 Archive/")
+            nested = [f for f in obsidian_folders() if f.startswith(f"{candidate.folder}/")]
+            if nested:
+                typer.echo(f"   ⚠️  Moves the folders inside it too: {', '.join(nested)}")
+    typer.echo()
+
+
+def _apply_archive(plan: list[ArchiveCandidate], api: TodoistAPI | None) -> None:
+    """Archive every project, then exit with an error if any failed."""
+    failed = False
+    for candidate in plan:
+        try:
+            archive_candidate(candidate, api)
+            typer.echo(f"✅ Archived {candidate.label} ({candidate.where})")
+        except (requests.RequestException, OSError, ValueError) as e:
+            failed = True
+            typer.echo(f"❌ {candidate.label}: {e}", err=True)
+    _sync_todo_txt()
+    if failed:
+        raise typer.Exit(1)
+
+
 @project_app.command("archive")
 def project_archive(
-    name_or_id: str,
-    source: str = typer.Option("todoist", "--source", "-s", help="Source: todoist or obsidian"),
+    names: list[str] | None = typer.Argument(  # noqa: B008
+        None, help="Project names, paths or Todoist IDs. Pick several with fzf when omitted."
+    ),
+    source: str = typer.Option(
+        "all", "--source", "-s", help="Where to archive: all, todoist or obsidian"
+    ),
+    dry_run: bool = typer.Option(False, "--dry-run", "-n", help="Preview without making changes"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask for confirmation"),
 ):
-    """Archive a project."""
-    if source == "todoist":
-        if not config_manager.get_todoist_token():
-            typer.echo("❌ Todoist not configured. Run 'taskbridge config todoist' first.")
-            raise typer.Exit(1) from None
-
-        try:
-            api = TodoistAPI()
-
-            # Try to use as ID first, otherwise search by name
-            project_id = name_or_id
-            if not name_or_id.isdigit():
-                projects = api.get_projects()
-                matching = [p for p in projects if p.name.lower() == name_or_id.lower()]
-                if not matching:
-                    typer.echo(f"❌ No project found with name: {name_or_id}")
-                    raise typer.Exit(1) from None
-                if len(matching) > 1:
-                    typer.echo(f"❌ Multiple projects found with name: {name_or_id}")
-                    for p in matching:
-                        typer.echo(f"   - {p.name} (ID: {p.id})")
-                    raise typer.Exit(1) from None
-                project_id = matching[0].id
-                typer.echo(f"Found project: {matching[0].name} (ID: {project_id})")
-
-            # Confirm before archiving
-            if not typer.confirm(f"\n⚠️  Archive project {project_id}?"):
-                typer.echo("Cancelled")
-                return
-
-            api.archive_project(project_id)
-            typer.echo(f"✅ Archived project: {project_id}")
-
-        except Exception as e:
-            typer.echo(f"❌ Error: {e}")
-            raise typer.Exit(1) from None
-
-    elif source == "obsidian":
-        if not config_manager.get_obsidian_vault_path():
-            typer.echo("❌ Obsidian not configured. Run 'taskbridge config obsidian' first.")
-            raise typer.Exit(1) from None
-
-        try:
-            # Confirm before archiving
-            if not typer.confirm(f"\n⚠️  Archive project '{name_or_id}' (move to 40 Archive/)?"):
-                typer.echo("Cancelled")
-                return
-
-            if config_manager.archive_obsidian_project(name_or_id):
-                typer.echo(f"✅ Archived project: {name_or_id}")
-                typer.echo(f"   Moved to: 40 Archive/{name_or_id}")
-            else:
-                typer.echo(f"❌ Failed to archive project: {name_or_id}")
-
-        except ValueError as e:
-            typer.echo(f"❌ Error: {e}")
-            raise typer.Exit(1) from None
-        except Exception as e:
-            typer.echo(f"❌ Error: {e}")
-            raise typer.Exit(1) from None
-    else:
-        typer.echo(f"❌ Invalid source: {source}. Use 'todoist' or 'obsidian'.")
+    """Archive projects in Todoist and move their Obsidian folders to '40 Archive'."""
+    if source not in ARCHIVE_SOURCES:
+        typer.echo(f"❌ --source must be one of: {', '.join(ARCHIVE_SOURCES)}", err=True)
+        raise typer.Exit(1)
+    _require_configured(todoist=source != "obsidian", obsidian=source != "todoist")
+    try:
+        api = TodoistAPI() if source != "obsidian" else None
+        candidates = find_candidates(api.get_projects() if api else [], source)
+        selected = (
+            select_by_name(names, candidates) if names else _pick_archive_candidates(candidates)
+        )
+        plan = plan_archive(selected)
+    except (ProjectArchiveError, requests.RequestException, OSError) as e:
+        typer.echo(f"❌ {e}", err=True)
         raise typer.Exit(1) from None
+    if not plan:
+        return
+
+    _show_archive_plan(plan)
+    if dry_run:
+        typer.echo("[DRY RUN] No changes made")
+    elif yes or typer.confirm(f"Archive {len(plan)} project(s)?"):
+        _apply_archive(plan, api)
+    else:
+        typer.echo("Cancelled")
 
 
 # ============================================================================

@@ -412,7 +412,7 @@ class Config:
             raise ValueError(f"'{project_name}' is not a directory")
 
         # Create archive directory if it doesn't exist
-        archive_dir.mkdir(parents=True, exist_ok=True)
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Check if destination already exists
         if dest_path.exists():
