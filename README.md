@@ -23,6 +23,39 @@ taskbridge config gcal       # sets up Google Calendar OAuth2 credentials
 
 Config is stored at `~/.taskbridge/config.yaml`.
 
+## Setting up a Todoist project in Obsidian
+
+`project setup` creates the Obsidian side of a project that already exists in Todoist:
+
+```bash
+taskbridge project setup                          # pick one or more not mapped yet
+taskbridge project setup "My Project" --dry-run   # preview
+taskbridge project setup "My Project"             # preview, then confirm (-y skips the question)
+taskbridge project setup "My Project" --client CHTC --folder "PATh/My Project"
+taskbridge project setup "My Project" --no-tasks  # folder, overview and mapping only
+```
+
+It creates `10 Projects/<folder>/`, an overview note named after the folder from the vault's
+`templates/projects.md`, and a note for every open task that has none, with a comment on the
+Todoist task linking to it. Existing notes are left alone, so it is safe to re-run. Time tracking
+is not started.
+
+Without a project name it opens an fzf picker of the Todoist projects that have no saved mapping
+(inboxes excluded). Projects with no folder in `10 Projects/` come first; 📁 marks ones that
+already have a folder, e.g. made by hand or by `task note`. Mark several with `x` to set them up
+together after one preview and confirmation; `--client` then applies to all of them, and `--folder`
+is refused.
+
+The client and folder are saved as the project's mapping. Without `--client` / `--folder` they come
+from the existing mapping, else the top-level parent project and the project name. A folder already
+at `10 Projects/<parent project>/<project>/` is used instead of making a second one. If several
+projects share a name, pass the project ID.
+
+Of the template's Templater code, only `tp.file.title` and
+`tp.date.now("YYYY-MM-DD HH:mm:ss")` are supported; anything else stops with an error.
+
+(`project create` is for new projects: it always creates one in Todoist.)
+
 ## Unified inbox report (ADR-002 / ADR-003)
 
 Reports outstanding items across Obsidian folders and the Todoist Inbox project from one command,
