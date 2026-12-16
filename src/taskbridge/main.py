@@ -1203,10 +1203,8 @@ def project_archive(
                 typer.echo("Cancelled")
                 return
 
-            if api.archive_project(project_id):
-                typer.echo(f"✅ Archived project: {project_id}")
-            else:
-                typer.echo(f"❌ Failed to archive project: {project_id}")
+            api.archive_project(project_id)
+            typer.echo(f"✅ Archived project: {project_id}")
 
         except Exception as e:
             typer.echo(f"❌ Error: {e}")

@@ -165,7 +165,7 @@ class TodoistAPI:
                         comment_count=project_data.get("comment_count", 0),
                         is_shared=project_data.get("is_shared", False),
                         is_favorite=project_data.get("is_favorite", False),
-                        is_inbox_project=project_data.get("is_inbox_project", False),
+                        is_inbox_project=project_data.get("inbox_project", False),
                         is_team_inbox=project_data.get("is_team_inbox", False),
                         view_style=project_data.get("view_style", "list"),
                         url=project_data.get("url", ""),
@@ -192,7 +192,7 @@ class TodoistAPI:
                 comment_count=data.get("comment_count", 0),
                 is_shared=data.get("is_shared", False),
                 is_favorite=data.get("is_favorite", False),
-                is_inbox_project=data.get("is_inbox_project", False),
+                is_inbox_project=data.get("inbox_project", False),
                 is_team_inbox=data.get("is_team_inbox", False),
                 view_style=data.get("view_style", "list"),
                 url=data.get("url", ""),
@@ -251,7 +251,7 @@ class TodoistAPI:
                 comment_count=data.get("comment_count", 0),
                 is_shared=data.get("is_shared", False),
                 is_favorite=data.get("is_favorite", False),
-                is_inbox_project=data.get("is_inbox_project", False),
+                is_inbox_project=data.get("inbox_project", False),
                 is_team_inbox=data.get("is_team_inbox", False),
                 view_style=data.get("view_style", "list"),
                 url=data.get("url", ""),
@@ -465,11 +465,6 @@ class TodoistAPI:
             self.logger.error(f"Failed to update project {project_id}: {e}")
             return False
 
-    def archive_project(self, project_id: str) -> bool:
-        """Archive a project."""
-        try:
-            self._make_request("DELETE", f"/projects/{project_id}")
-            return True
-        except Exception as e:
-            self.logger.error(f"Failed to archive project {project_id}: {e}")
-            return False
+    def archive_project(self, project_id: str) -> None:
+        """Archive a project. (DELETE on /projects/{id} would delete it and its tasks.)"""
+        self._make_request("POST", f"/projects/{project_id}/archive")

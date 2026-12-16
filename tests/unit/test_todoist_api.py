@@ -33,11 +33,28 @@ class TestTodoistAPI:
         api = TodoistAPI(token="test-token")
         assert api.validate_token("test-token") is True
 
-    @patch("taskbridge.todoist_api.requests.Session")
-    def test_get_projects(self, mock_session, mock_todoist_api):
-        """Test getting projects from API."""
-        # This is a placeholder - you can expand with actual test logic
-        pass
+    def test_get_projects_recognises_the_inbox(self):
+        """API v1 marks the inbox with `inbox_project`, and omits the key elsewhere."""
+        api = TodoistAPI(token="test-token")
+        body = (
+            b'{"results": [{"id": "1", "name": "Inbox", "inbox_project": true},'
+            b' {"id": "2", "name": "Docs", "parent_id": "9"}], "next_cursor": null}'
+        )
+        with patch.object(api.session, "request", return_value=http_response(200, body)):
+            projects = api.get_projects()
+
+        assert [(p.name, p.is_inbox_project) for p in projects] == [
+            ("Inbox", True),
+            ("Docs", False),
+        ]
+
+    def test_archive_project_archives_rather_than_deletes(self):
+        api = TodoistAPI(token="test-token")
+        with patch.object(api.session, "request", return_value=http_response(200)) as request:
+            api.archive_project("p1")
+
+        method, url = request.call_args.args
+        assert (method, url) == ("POST", "https://api.todoist.com/api/v1/projects/p1/archive")
 
     def test_todoist_task_dataclass(self):
         """Test TodoistTask dataclass initialization."""
